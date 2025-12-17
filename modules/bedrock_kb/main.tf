@@ -1,5 +1,3 @@
-
-
 resource "aws_iam_role" "bedrock_kb_role" {
   name = "${var.knowledge_base_name}-role"
 
@@ -22,11 +20,11 @@ resource "aws_iam_role_policy_attachment" "bedrock_kb_policy" {
   role       = aws_iam_role.bedrock_kb_role.name
 }
 
-# New IAM policy for RDS Data API access
+# New IAM policy for RDS Data API access (CONSOLIDATING DB and SECRET ACCESS HERE)
 resource "aws_iam_policy" "rds_data_api_policy" {
   name        = "${var.knowledge_base_name}-rds-data-api-policy"
   path        = "/"
-  description = "IAM policy for RDS Data API access"
+  description = "IAM policy for RDS Data API and Secret access"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -39,15 +37,30 @@ resource "aws_iam_policy" "rds_data_api_policy" {
           "rds-data:BeginTransaction",
           "rds-data:CommitTransaction",
           "rds-data:RollbackTransaction",
+          # RDS Describe permissions needed for connection validation
+          "rds:DescribeDBClusters",
+          "rds:DescribeDBInstances",
+          "rds:DescribeDBSubnetGroups",
+          "rds:ListTagsForResource",
         ]
         Resource = var.aurora_arn
       },
       {
         Effect = "Allow"
         Action = [
-          "secretsmanager:GetSecretValue"
+          "secretsmanager:GetSecretValue",
+          # CRITICAL FIX: Adding DescribeSecret as often required for validation
+          "secretsmanager:DescribeSecret",
         ]
         Resource = var.aurora_secret_arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:ListBucket",
+          "s3:GetObject"
+        ]
+        Resource = "*" # S3 access for the data source
       }
     ]
   })
@@ -58,42 +71,8 @@ resource "aws_iam_role_policy_attachment" "rds_data_api_policy_attachment" {
   role       = aws_iam_role.bedrock_kb_role.name
 }
 
-resource "aws_iam_policy" "bedrock_kb_rds_access" {
-  name        = "bedrock_kb_rds_access"
-  path        = "/"
-  description = "IAM policy for Bedrock Knowledge Base to access RDS"
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = [
-          "rds:DescribeDBClusters",
-          "rds:DescribeDBInstances",
-          "rds:DescribeDBSubnetGroups",
-          "rds:ListTagsForResource",
-          "s3:ListBucket",
-          "s3:GetObject"
-        ]
-        Resource = "*"
-      },
-      {
-        Effect = "Allow"
-        Action = [
-          "secretsmanager:GetSecretValue",
-          "secretsmanager:DescribeSecret"
-        ]
-        Resource = var.aurora_secret_arn
-      }
-    ]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "rds_policy_attachment" {
-  policy_arn = aws_iam_policy.bedrock_kb_rds_access.arn
-  role       = aws_iam_role.bedrock_kb_role.name
-}
+/* * REDUNDANT IAM POLICY BLOCKS REMOVED HERE 
+*/
 
 resource "time_sleep" "wait_10_seconds" {
   depends_on = [aws_iam_role_policy_attachment.bedrock_kb_policy]
@@ -106,7 +85,7 @@ resource "aws_bedrockagent_knowledge_base" "main" {
   role_arn = aws_iam_role.bedrock_kb_role.arn
   knowledge_base_configuration {
     vector_knowledge_base_configuration {
-      embedding_model_arn = "arn:aws:bedrock:us-west-2::foundation-model/amazon.titan-embed-text-v1"
+      embedding_model_arn = "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v1"
     }
     type = "VECTOR"
   }
@@ -119,9 +98,9 @@ resource "aws_bedrockagent_knowledge_base" "main" {
       table_name = var.aurora_table_name
       field_mapping {
         primary_key_field = var.aurora_primary_key_field
-        vector_field   = var.aurora_verctor_field
-        text_field     = var.aurora_text_field
-        metadata_field = var.aurora_metadata_field
+        vector_field      = var.aurora_verctor_field
+        text_field        = var.aurora_text_field
+        metadata_field    = var.aurora_metadata_field
       }
 
     }

@@ -32,7 +32,8 @@ if __name__ == "__main__":
     folder_path = "spec-sheets"
     
     # S3 bucket name
-    bucket_name = "bedrock-kb-975050171524"  # Replace with your actual bucket name
+    # CRITICAL FIX: Updated with the ARN from the last successful Stack 1 output
+    bucket_name = "bedrock-kb-v6-188141153164" 
     
     # S3 prefix (optional)
     prefix = "spec-sheets" 
